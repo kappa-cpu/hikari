@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hikari — ブラウザで動く写真現像</title>
+  <meta name="description" content="インストール不要、ブラウザだけで動く写真現像アプリ。画像はサーバーに送信されません。">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- RAW 現像（LibRaw のマルチスレッド版）に必要な cross-origin isolation を GitHub Pages でも有効にする -->
+  <script src="coi-serviceworker.js"></script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <img src="assets/icon.svg" alt="" width="22" height="22">
+      <span>Hikari</span>
+    </div>
+    <button id="btn-open" class="btn primary" title="画像を開く (Ctrl+O)">画像を開く</button>
+    <input id="file-input" type="file" accept="image/*" multiple hidden>
+
+    <div class="tb-group">
+      <button id="btn-undo" class="btn icon" title="元に戻す (Ctrl+Z)" disabled>
+        <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+      </button>
+      <button id="btn-redo" class="btn icon" title="やり直す (Ctrl+Shift+Z)" disabled>
+        <svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+      </button>
+    </div>
+
+    <div class="tb-group seg" id="compare-seg" title="補正前と比較 (\)">
+      <button data-compare="off" class="active">補正後</button>
+      <button data-compare="split">分割</button>
+      <button data-compare="before">補正前</button>
+    </div>
+
+    <div class="tb-group seg" id="zoom-seg">
+      <button data-zoom="fit" class="active" title="全体を表示 (Z で切替)">全体</button>
+      <button data-zoom="1" title="等倍表示 (Z で切替)">100%</button>
+      <span id="zoom-label" class="muted"></span>
+    </div>
+
+    <button id="btn-clip" class="btn" title="白飛び・黒つぶれを表示 (J)">クリッピング</button>
+
+    <div class="spacer"></div>
+    <span id="image-info" class="muted"></span>
+    <button id="btn-help" class="btn icon" title="ショートカット一覧 (?)">?</button>
+    <button id="btn-export" class="btn primary" title="書き出し (Ctrl+E)" disabled>書き出し</button>
+  </header>
+
+  <aside class="panel left">
+    <section class="block">
+      <h2>プリセット</h2>
+      <div id="preset-list" class="preset-list"></div>
+      <form id="preset-save" class="preset-save">
+        <input id="preset-name" type="text" placeholder="現在の設定に名前をつけて保存" maxlength="40">
+        <button class="btn" type="submit">保存</button>
+      </form>
+      <label class="check"><input id="preset-include-basic" type="checkbox"> 露光量・ホワイトバランスも含める</label>
+      <div class="row gap">
+        <button id="btn-preset-import" class="btn small">読み込み</button>
+        <button id="btn-preset-export" class="btn small">書き出し</button>
+        <input id="preset-file" type="file" accept="application/json,.json" hidden>
+      </div>
+    </section>
+    <section class="block">
+      <h2>履歴</h2>
+      <ol id="history-list" class="history-list"></ol>
+    </section>
+  </aside>
+
+  <main class="viewport" id="viewport">
+    <canvas id="gl"></canvas>
+    <canvas id="overlay"></canvas>
+    <div id="empty" class="empty">
+      <div class="empty-inner">
+        <img src="assets/icon.svg" alt="" width="56" height="56">
+        <h1>写真をここにドロップ</h1>
+        <p>JPEG・PNG・WebP と、主要メーカーの RAW（ARW・CR2・CR3・NEF・RAF・ORF・RW2・DNG など）に対応。画像はブラウザの中だけで処理され、どこにも送信されません。</p>
+        <div class="row gap center">
+          <button id="btn-open-2" class="btn primary">画像を選ぶ</button>
+          <button id="btn-sample" class="btn">サンプル画像で試す</button>
+        </div>
+      </div>
+    </div>
+    <div id="drop-hint" class="drop-hint">ドロップして読み込む</div>
+    <div id="busy" class="busy" hidden><div class="spinner"></div><span id="busy-text">読み込み中…</span></div>
+  </main>
+
+  <aside class="panel right" id="right-panel">
+    <section class="block hist-block">
+      <canvas id="histogram"></canvas>
+      <div id="hist-info" class="hist-info muted"></div>
+    </section>
+
+    <div class="tool-tabs seg wide">
+      <button data-tool="edit" class="active">補正</button>
+      <button data-tool="crop" title="切り抜きと角度補正 (R)">切り抜き</button>
+    </div>
+
+    <div id="crop-panel" class="tool-panel" hidden>
+      <section class="block">
+        <h3>縦横比</h3>
+        <div class="row gap wrap" id="aspect-buttons"></div>
+        <div class="row gap">
+          <button id="btn-aspect-swap" class="btn small">縦横を入れ替え</button>
+        </div>
+        <h3>角度</h3>
+        <div id="angle-slider"></div>
+        <h3>回転・反転</h3>
+        <div class="row gap wrap">
+          <button id="btn-rot-left" class="btn small">↺ 左へ90°</button>
+          <button id="btn-rot-right" class="btn small">↻ 右へ90°</button>
+          <button id="btn-flip-h" class="btn small">⇋ 左右反転</button>
+          <button id="btn-flip-v" class="btn small">⇵ 上下反転</button>
+        </div>
+        <div class="row gap end">
+          <button id="btn-crop-reset" class="btn small">リセット</button>
+          <button id="btn-crop-done" class="btn primary small">完了 (Enter)</button>
+        </div>
+        <p class="hint">枠の内側をドラッグで移動、角や辺で大きさ変更、枠の外側をドラッグで回転できます。</p>
+      </section>
+    </div>
+
+    <div id="edit-panel" class="tool-panel">
+      <div class="row gap edit-actions">
+        <button id="btn-auto" class="btn small" title="露光量・白黒レベルを自動調整">自動補正</button>
+        <button id="btn-reset" class="btn small" title="補正をすべてリセット">すべてリセット</button>
+      </div>
+      <details open data-section="basic">
+        <summary>基本補正<button class="section-reset" title="このパネルをリセット">↺</button></summary>
+        <label class="profile-row" id="raw-profile-row" hidden>
+          <span>RAW プロファイル</span>
+          <select id="raw-profile" title="RAW を現像するときの基準の見た目">
+            <option value="1">標準</option>
+            <option value="0">リニア（フラット）</option>
+          </select>
+        </label>
+        <div class="group-label">ホワイトバランス</div>
+        <div data-sliders="wb"></div>
+        <div class="group-label">階調</div>
+        <div data-sliders="tone"></div>
+        <div class="group-label">外観</div>
+        <div data-sliders="presence"></div>
+      </details>
+      <details open data-section="curve">
+        <summary>トーンカーブ<button class="section-reset" title="このパネルをリセット">↺</button></summary>
+        <div id="curve-editor"></div>
+      </details>
+      <details data-section="hsl">
+        <summary>カラー（HSL）<button class="section-reset" title="このパネルをリセット">↺</button></summary>
+        <div class="seg wide" id="hsl-tabs">
+          <button data-hsl="hue" class="active">色相</button>
+          <button data-hsl="sat">彩度</button>
+          <button data-hsl="lum">輝度</button>
+        </div>
+        <div data-sliders="hsl"></div>
+      </details>
+      <details data-section="detail">
+        <summary>ディテール<button class="section-reset" title="このパネルをリセット">↺</button></summary>
+        <p class="hint">100% 表示で確認すると正確です。</p>
+        <div data-sliders="detail"></div>
+      </details>
+      <details data-section="effects">
+        <summary>効果<button class="section-reset" title="このパネルをリセット">↺</button></summary>
+        <div data-sliders="effects"></div>
+      </details>
+    </div>
+  </aside>
+
+  <footer class="filmstrip">
+    <div class="film-toolbar">
+      <span id="film-count" class="muted">0 枚</span>
+      <button id="btn-copy" class="btn small" title="補正設定をコピー (Ctrl+Shift+C)" disabled>設定をコピー</button>
+      <button id="btn-paste" class="btn small" title="選択した写真に貼り付け (Ctrl+Shift+V)" disabled>貼り付け</button>
+      <button id="btn-sync" class="btn small" title="表示中の補正を選択中の写真すべてに適用" disabled>選択に同期</button>
+      <button id="btn-select-all" class="btn small" title="すべて選択 (Ctrl+A)" disabled>すべて選択</button>
+      <button id="btn-remove" class="btn small" title="一覧から外す (Delete)" disabled>一覧から外す</button>
+    </div>
+    <div id="film-list" class="film-list" tabindex="0"></div>
+  </footer>
+</div>
+
+<dialog id="export-dialog" class="dialog">
+  <form method="dialog" id="export-form">
+    <h2>書き出し</h2>
+    <label class="field">
+      <span>対象</span>
+      <select id="ex-target">
+        <option value="current">表示中の写真</option>
+        <option value="selected">選択中の写真</option>
+        <option value="all">すべての写真</option>
+      </select>
+    </label>
+    <label class="field">
+      <span>形式</span>
+      <select id="ex-format">
+        <option value="image/jpeg">JPEG</option>
+        <option value="image/png">PNG</option>
+        <option value="image/webp">WebP</option>
+      </select>
+    </label>
+    <label class="field" id="ex-quality-field">
+      <span>画質 <output id="ex-quality-out">92</output></span>
+      <input id="ex-quality" type="range" min="10" max="100" value="92">
+    </label>
+    <label class="field">
+      <span>サイズ</span>
+      <select id="ex-size-mode">
+        <option value="original">元のサイズ</option>
+        <option value="long">長辺を指定</option>
+      </select>
+    </label>
+    <label class="field" id="ex-long-field" hidden>
+      <span>長辺 (px)</span>
+      <input id="ex-long" type="number" min="64" max="16384" value="2048">
+    </label>
+    <label class="field">
+      <span>ファイル名の末尾</span>
+      <input id="ex-suffix" type="text" value="_hikari" maxlength="40">
+    </label>
+    <label class="field" id="ex-dest-field">
+      <span>保存方法（複数枚）</span>
+      <select id="ex-dest">
+        <option value="zip">ZIP にまとめてダウンロード</option>
+        <option value="folder">フォルダを選んで保存</option>
+        <option value="each">1 枚ずつダウンロード</option>
+      </select>
+    </label>
+    <div id="ex-summary" class="muted"></div>
+    <progress id="ex-progress" max="1" value="0" hidden></progress>
+    <div class="row gap end">
+      <button value="cancel" class="btn" id="ex-cancel">キャンセル</button>
+      <button id="ex-run" class="btn primary" value="default">書き出す</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="help-dialog" class="dialog">
+  <form method="dialog">
+    <h2>キーボードショートカット</h2>
+    <table class="shortcuts">
+      <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>画像を開く</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd></td><td>書き出し</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>元に戻す / やり直す</td></tr>
+      <tr><td><kbd>\</kbd></td><td>補正前と補正後を切替</td></tr>
+      <tr><td><kbd>Y</kbd></td><td>分割表示</td></tr>
+      <tr><td><kbd>Z</kbd> / ダブルクリック</td><td>全体表示と 100% を切替</td></tr>
+      <tr><td>ホイール / ドラッグ</td><td>拡大縮小 / 移動</td></tr>
+      <tr><td><kbd>R</kbd></td><td>切り抜きツール</td></tr>
+      <tr><td><kbd>Enter</kbd> / <kbd>Esc</kbd></td><td>切り抜きを完了</td></tr>
+      <tr><td><kbd>J</kbd></td><td>クリッピング表示</td></tr>
+      <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>前 / 次の写真</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>設定をコピー / 貼り付け</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>すべての写真を選択</td></tr>
+      <tr><td><kbd>Delete</kbd></td><td>選択した写真を一覧から外す</td></tr>
+      <tr><td>スライダーをダブルクリック</td><td>その項目をリセット</td></tr>
+    </table>
+    <div class="row end"><button class="btn primary">閉じる</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
