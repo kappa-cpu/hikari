@@ -1,0 +1,147 @@
+/* スマホ用レイアウト。js/ui/mobile.js が body に .mobile と data-mtab（選んでいるツール）を付ける。 */
+
+body.mobile {
+  --top: 50px;
+  --mtabs: 60px;
+  --sheet: 42dvh;
+  overscroll-behavior: none;
+}
+
+body.mobile #app {
+  height: 100vh;
+  height: 100dvh;
+  grid-template-columns: 1fr;
+  grid-template-rows: calc(var(--top) + env(safe-area-inset-top)) minmax(0, 1fr) auto calc(var(--mtabs) + env(safe-area-inset-bottom));
+  grid-template-areas: "top" "view" "sheet" "tabs";
+}
+
+/* ---------- 上部バー ---------- */
+body.mobile .topbar {
+  gap: 6px;
+  padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+  overflow: hidden;
+}
+body.mobile .brand { margin-right: 0; }
+body.mobile .brand span,
+body.mobile #zoom-seg,
+body.mobile #btn-clip,
+body.mobile #btn-help,
+body.mobile #image-info { display: none; }
+body.mobile .btn { height: 34px; padding: 0 12px; font-size: 13px; }
+body.mobile .btn.icon { width: 36px; }
+body.mobile .btn.icon svg { width: 19px; height: 19px; }
+body.mobile .seg button { height: 28px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
+body.mobile .btn { white-space: nowrap; }
+body.mobile #btn-open .label-long { display: none; }
+body.mobile #btn-open .label-short { display: inline; }
+body.mobile #compare-seg button[data-compare="off"] { display: none; }
+
+/* ---------- ボトムシート（選んだツールのパネル） ---------- */
+body.mobile .panel.left,
+body.mobile .panel.right,
+body.mobile .filmstrip {
+  grid-area: sheet;
+  display: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  max-height: var(--sheet);
+  padding-bottom: 8px;
+}
+body.mobile[data-mtab="presets"] .panel.left { display: block; }
+body.mobile[data-mtab="photos"] .filmstrip { display: flex; }
+body.mobile:is([data-mtab="light"], [data-mtab="color"], [data-mtab="curve"], [data-mtab="effects"], [data-mtab="detail"], [data-mtab="crop"]) .panel.right { display: block; }
+body.mobile.sheet-closed .panel.left,
+body.mobile.sheet-closed .panel.right,
+body.mobile.sheet-closed .filmstrip,
+body.mobile.no-image .panel.left,
+body.mobile.no-image .panel.right,
+body.mobile.no-image .filmstrip,
+body.mobile.no-image .mtabs { display: none !important; }
+body.mobile.no-image #app { grid-template-rows: calc(var(--top) + env(safe-area-inset-top)) minmax(0, 1fr) 0 env(safe-area-inset-bottom); }
+
+body.mobile .hist-block,
+body.mobile .tool-tabs,
+body.mobile #history-block,
+body.mobile #edit-panel summary { display: none; }
+body.mobile .mobile-only { display: block; }
+body.mobile details { border: 0; }
+body.mobile details > :last-child { margin-bottom: 0; }
+body.mobile .edit-actions { padding: 10px 14px 0; }
+body.mobile #edit-panel details > :not(summary) { margin-left: 14px; margin-right: 14px; }
+body.mobile .group-label { margin-top: 12px; font-size: 12px; }
+body.mobile .panel.right { padding: 4px 0 10px; }
+body.mobile .tool-panel .block { padding: 12px 14px; }
+
+/* 選んだタブ以外の項目を隠す */
+body.mobile #edit-panel [data-mtab="none"] { display: none !important; }
+body.mobile[data-mtab="light"] #edit-panel [data-mtab]:not([data-mtab="light"]),
+body.mobile[data-mtab="color"] #edit-panel [data-mtab]:not([data-mtab="color"]),
+body.mobile[data-mtab="curve"] #edit-panel [data-mtab]:not([data-mtab="curve"]),
+body.mobile[data-mtab="effects"] #edit-panel [data-mtab]:not([data-mtab="effects"]),
+body.mobile[data-mtab="detail"] #edit-panel [data-mtab]:not([data-mtab="detail"]) { display: none !important; }
+
+/* トーンカーブはシートに収まる大きさに */
+body.mobile .curve-canvas { max-height: calc(var(--sheet) - 110px); width: auto; margin: 0 auto; }
+
+/* ---------- 指で扱いやすいスライダー ---------- */
+body.mobile .slider { padding: 7px 0; row-gap: 2px; grid-template-columns: 1fr 64px; }
+body.mobile .slider label { font-size: 14px; }
+body.mobile .slider .val { font-size: 16px; width: 64px; height: 26px; }
+body.mobile input[type=range] { height: 28px; }
+body.mobile input[type=range]::-webkit-slider-runnable-track { height: 4px; }
+body.mobile input[type=range]::-moz-range-track { height: 4px; }
+body.mobile input[type=range]::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -10px; box-shadow: 0 1px 4px rgba(0,0,0,.5), 0 0 0 2px #1b1c1f; }
+body.mobile input[type=range]::-moz-range-thumb { width: 24px; height: 24px; }
+
+/* ---------- 写真（フィルムストリップ）とプリセット ---------- */
+body.mobile .filmstrip { flex-direction: column-reverse; }
+body.mobile .film-toolbar { flex-wrap: wrap; padding: 8px 12px; }
+body.mobile .film-list { flex: none; height: 104px; padding-top: 8px; }
+body.mobile .thumb .name { opacity: 1; }
+body.mobile .panel.left .block { border-bottom: 0; padding: 12px 14px; }
+body.mobile .preset-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; margin: 0; }
+body.mobile .preset-group { grid-column: 1 / -1; padding: 6px 0 0; }
+body.mobile .preset-item { padding: 10px 12px; background: var(--panel-2); border-radius: 8px; font-size: 14px; }
+body.mobile .preset-item .del { opacity: 1; font-size: 16px; }
+body.mobile .preset-save input { height: 36px; font-size: 16px; }
+body.mobile .preset-save .btn { height: 36px; }
+
+/* ---------- 下部タブバー ---------- */
+body.mobile .mtabs {
+  grid-area: tabs;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+}
+body.mobile .mtabs::-webkit-scrollbar { display: none; }
+.mtabs button {
+  flex: 1 0 42px;
+  min-width: 42px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  background: none; border: 0; color: var(--muted); font-size: 9.5px; letter-spacing: -.03em; white-space: nowrap; cursor: pointer; padding: 6px 1px;
+  -webkit-tap-highlight-color: transparent;
+}
+.mtabs button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mtabs button.active { color: var(--accent); }
+body.mobile.sheet-closed .mtabs button.active { color: var(--text); }
+
+/* ---------- その他 ---------- */
+body.mobile .empty-inner { padding: 28px 20px; }
+body.mobile .empty h1 { font-size: 17px; }
+body.mobile .toast { top: calc(var(--top) + env(safe-area-inset-top) + 10px); bottom: auto; }
+body.mobile .dialog { padding: 16px; }
+body.mobile .field { grid-template-columns: 110px 1fr; }
+body.mobile .field select, body.mobile .field input[type=text], body.mobile .field input[type=number], body.mobile .preset-save input { font-size: 16px; }
+body.mobile .viewport { touch-action: none; }
+body.mobile .busy { top: 10px; font-size: 12px; }
+
+/* 幅の狭いスマホ（〜380px）では上部バーのロゴを省く */
+@media (max-width: 380px) {
+  body.mobile .brand { display: none; }
+  body.mobile .topbar { gap: 4px; }
+}

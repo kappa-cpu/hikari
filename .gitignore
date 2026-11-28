@@ -11,3 +11,6 @@ vendor/libraw/libraw.js
 vendor/libraw/libraw.wasm
 vendor/libraw/LICENSE.LGPL
 vendor/libraw/LICENSE.CDDL
+
+# scripts/make-icons.mjs で生成するアイコン
+assets/icons/

@@ -3,6 +3,7 @@
 #   - npm パッケージ libraw-wasm の dist/ から index.js, worker.js, libraw.js, libraw.wasm
 #   - LibRaw のライセンス文（LGPL 2.1 / CDDL 1.0）
 # 取得したファイルは scripts/vendor.sha256 のハッシュと照合する。
+# あわせて、ホーム画面用のアイコン（PNG）を scripts/make-icons.mjs で生成する。
 set -euo pipefail
 
 LIBRAW_WASM_VERSION="1.6.0"
@@ -32,3 +33,6 @@ else
   (cd "$DEST" && shasum -a 256 -c ../../scripts/vendor.sha256)
 fi
 echo "完了: $DEST"
+
+echo "アプリアイコンを生成しています…"
+node scripts/make-icons.mjs
