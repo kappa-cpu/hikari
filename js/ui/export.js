@@ -32,7 +32,7 @@ export async function renderImageBlob(app, image, opts) {
   let bitmap = image === app.current ? app.bitmap : null;
   let temp = false;
   if (!bitmap) {
-    bitmap = (await decodeFull(image.file, renderer.maxSize)).bitmap;
+    bitmap = (await decodeFull(image.file, renderer.maxSize, { half: !!app.preferHalfRaw?.(image) })).bitmap;
     temp = true;
     renderer.setSource(bitmap);
   }
@@ -97,6 +97,22 @@ export class ExportDialog {
       this.$(id).addEventListener('input', () => this.update());
     }
     this.$('ex-run').addEventListener('click', (e) => { e.preventDefault(); this.run(); });
+    // スマホ: 書き出し後に共有シート（写真アプリへの保存など）を開く。
+    // 共有はユーザーのタップから直接呼ぶ必要があるので、書き出し完了後にボタンを出す。
+    this.$('ex-share-btn').addEventListener('click', async () => {
+      if (!this.result) return;
+      try {
+        await navigator.share({ files: [this.result.file], title: this.result.file.name });
+        this.dlg.close();
+      } catch (err) {
+        if (err.name !== 'AbortError') this.app.toast('共有できませんでした: ' + err.message, true);
+      }
+    });
+    this.$('ex-dl-btn').addEventListener('click', () => {
+      if (!this.result) return;
+      downloadBlob(this.result.file, this.result.file.name);
+      this.dlg.close();
+    });
     this.$('ex-cancel').addEventListener('click', (e) => {
       if (this.running) { e.preventDefault(); this.cancelled = true; }
     });
@@ -111,8 +127,17 @@ export class ExportDialog {
     target.value = sel.length > 1 ? 'selected' : 'current';
     this.$('ex-progress').hidden = true;
     this.$('ex-run').disabled = false;
+    this.$('ex-run').hidden = false;
+    this.$('ex-share').hidden = true;
+    this.result = null;
     this.update();
     this.dlg.showModal();
+  }
+
+  /** スマホで共有シートを使えるか */
+  canShare(blob, name) {
+    if (!this.app.isMobile?.() || !navigator.canShare) return false;
+    try { return navigator.canShare({ files: [new File([blob], name, { type: blob.type })] }); } catch { return false; }
   }
 
   targets() {
@@ -186,7 +211,9 @@ export class ExportDialog {
         this.$('ex-summary').textContent = `書き出し中… ${done + 1} / ${list.length}　${img.name}`;
         const { blob } = await renderImageBlob(this.app, img, o);
         const name = uniqueName(`${baseName(img.name)}${o.suffix}.${o.ext}`, used);
-        if (list.length === 1 || o.dest === 'each') downloadBlob(blob, name);
+        if (list.length === 1 && this.canShare(blob, name)) {
+          this.result = { file: new File([blob], name, { type: blob.type }) };
+        } else if (list.length === 1 || o.dest === 'each') downloadBlob(blob, name);
         else if (dir) {
           const fh = await dir.getFileHandle(name, { create: true });
           const w = await fh.createWritable();
@@ -200,6 +227,13 @@ export class ExportDialog {
       if (files.length && !this.cancelled) {
         const zip = createZip(files);
         downloadBlob(new Blob([zip], { type: 'application/zip' }), `hikari-export-${files.length}.zip`);
+      }
+      if (this.result) {
+        progress.hidden = true;
+        this.$('ex-run').hidden = true;
+        this.$('ex-share').hidden = false;
+        this.$('ex-summary').textContent = `書き出しが完了しました（${this.result.file.name}）`;
+        return;
       }
       this.dlg.close();
       this.app.toast(this.cancelled ? `中止しました（${done} 枚完了）` : `${done} 枚を書き出しました`);

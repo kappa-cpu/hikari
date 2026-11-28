@@ -7,9 +7,9 @@ const DECODE_OPTS = { imageOrientation: 'from-image', premultiplyAlpha: 'none', 
  * 編集用のフル画像（GPU の上限を超える場合は縮小）。
  * RAW の場合は { width, height, raw16, linear, meta, close() } を返す。
  */
-export async function decodeFull(file, maxSize, { signal } = {}) {
+export async function decodeFull(file, maxSize, { signal, half = false } = {}) {
   if (isRawFile(file)) {
-    const raw = await decodeRaw(file, { maxSize, signal });
+    const raw = await decodeRaw(file, { maxSize, signal, half });
     return { bitmap: raw, downscaled: false };
   }
   let bmp = await createImageBitmap(file, DECODE_OPTS);

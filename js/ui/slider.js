@@ -10,6 +10,7 @@ export function formatValue(v, def) {
 export function createSlider(def, { onInput, onCommit }) {
   const row = document.createElement('div');
   row.className = 'slider';
+  if (def.mtab) row.dataset.mtab = def.mtab; // スマホ表示でどのタブに出すか
   const id = 'sl-' + def.id;
 
   const label = document.createElement('label');
@@ -55,6 +56,20 @@ export function createSlider(def, { onInput, onCommit }) {
   const reset = () => emit(dflt, true);
   label.addEventListener('dblclick', reset);
   range.addEventListener('dblclick', reset);
+  // タッチではダブルタップを自前で判定する（dblclick が来ないブラウザがあるため）
+  let lastTap = 0;
+  let down = null;
+  for (const el of [label, range]) {
+    el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, t: performance.now() }; });
+    el.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'mouse' || !down) return;
+      const isTap = Math.abs(e.clientX - down.x) < 8 && performance.now() - down.t < 250;
+      down = null;
+      if (!isTap) { lastTap = 0; return; }
+      const now = performance.now();
+      if (now - lastTap < 350) { lastTap = 0; reset(); } else lastTap = now;
+    });
+  }
 
   val.addEventListener('focus', () => val.select());
   val.addEventListener('keydown', (e) => {

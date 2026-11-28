@@ -139,7 +139,7 @@ async function rotateBitmap(bmp, flip) {
  * RAW を現像する。
  * @returns {{ width, height, raw16: Uint16Array (RGB), linear: true, meta, close() }}
  */
-export async function decodeRaw(file, { maxSize = Infinity, signal } = {}) {
+export async function decodeRaw(file, { maxSize = Infinity, signal, half = false } = {}) {
   // まず全画素で現像し、GPU の上限を超えるなら半分のサイズで現像し直す
   const run = (half) => withDecoder(file, { ...DECODE_SETTINGS, halfSize: half }, async (raw) => {
     const meta = summarizeMeta(await raw.metadata());
@@ -148,8 +148,8 @@ export async function decodeRaw(file, { maxSize = Infinity, signal } = {}) {
     return { img, meta };
   }, signal);
 
-  let { img, meta } = await run(false);
-  if (Math.max(img.width, img.height) > maxSize) ({ img, meta } = await run(true));
+  let { img, meta } = await run(!!half);
+  if (!half && Math.max(img.width, img.height) > maxSize) ({ img, meta } = await run(true));
   if (img.colors !== 3 || img.bits !== 16) throw new Error(`未対応の出力形式です（${img.colors}ch / ${img.bits}bit）`);
   const data = img.data instanceof Uint16Array ? img.data : new Uint16Array(img.data.buffer, img.data.byteOffset, img.data.byteLength / 2);
   return {
