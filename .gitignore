@@ -1,0 +1,13 @@
+node_modules/
+_site/
+.DS_Store
+Thumbs.db
+*.log
+
+# scripts/fetch-vendor.sh で取得するファイル
+vendor/libraw/index.js
+vendor/libraw/worker.js
+vendor/libraw/libraw.js
+vendor/libraw/libraw.wasm
+vendor/libraw/LICENSE.LGPL
+vendor/libraw/LICENSE.CDDL
