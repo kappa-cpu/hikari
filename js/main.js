@@ -19,6 +19,7 @@ import {
 import { loadEdit, saveEdit, loadUserPresets, saveUserPresets } from './storage.js';
 import { BUILTIN_PRESETS, presetToAdjustments } from './presets.js';
 import { createSampleFile } from './sample.js';
+import { initMobile } from './ui/mobile.js';
 
 const $ = (id) => document.getElementById(id);
 const dpr = () => window.devicePixelRatio || 1;
@@ -30,31 +31,31 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const GRAY = 'linear-gradient(90deg,#3a3c42,#3a3c42)';
 const SLIDERS = {
   wb: [
-    { id: 'temperature', label: '色温度', min: -100, max: 100, track: 'linear-gradient(90deg,#3d78d8,#9aa3b0 50%,#e0b13a)' },
-    { id: 'tint', label: '色かぶり補正', min: -100, max: 100, track: 'linear-gradient(90deg,#3aa856,#9aa3b0 50%,#c64cbd)' },
+    { id: 'temperature', label: '色温度', mtab: 'color', min: -100, max: 100, track: 'linear-gradient(90deg,#3d78d8,#9aa3b0 50%,#e0b13a)' },
+    { id: 'tint', label: '色かぶり補正', mtab: 'color', min: -100, max: 100, track: 'linear-gradient(90deg,#3aa856,#9aa3b0 50%,#c64cbd)' },
   ],
   tone: [
-    { id: 'exposure', label: '露光量', min: -5, max: 5, step: 0.01, digits: 2, track: 'linear-gradient(90deg,#16171a,#d9dadd)' },
-    { id: 'contrast', label: 'コントラスト', min: -100, max: 100 },
-    { id: 'highlights', label: 'ハイライト', min: -100, max: 100 },
-    { id: 'shadows', label: 'シャドウ', min: -100, max: 100 },
-    { id: 'whites', label: '白レベル', min: -100, max: 100 },
-    { id: 'blacks', label: '黒レベル', min: -100, max: 100 },
+    { id: 'exposure', label: '露光量', mtab: 'light', min: -5, max: 5, step: 0.01, digits: 2, track: 'linear-gradient(90deg,#16171a,#d9dadd)' },
+    { id: 'contrast', label: 'コントラスト', mtab: 'light', min: -100, max: 100 },
+    { id: 'highlights', label: 'ハイライト', mtab: 'light', min: -100, max: 100 },
+    { id: 'shadows', label: 'シャドウ', mtab: 'light', min: -100, max: 100 },
+    { id: 'whites', label: '白レベル', mtab: 'light', min: -100, max: 100 },
+    { id: 'blacks', label: '黒レベル', mtab: 'light', min: -100, max: 100 },
   ],
   presence: [
-    { id: 'clarity', label: '明瞭度', min: -100, max: 100 },
-    { id: 'vibrance', label: '自然な彩度', min: -100, max: 100, track: 'linear-gradient(90deg,#7d7f86,#c76b9e,#e0a73a,#4cb45f,#4a83e0)' },
-    { id: 'saturation', label: '彩度', min: -100, max: 100, track: 'linear-gradient(90deg,#7d7f86,#e05050,#e0c23a,#46b45a,#3f7be0,#a44fd0)' },
+    { id: 'clarity', label: '明瞭度', mtab: 'effects', min: -100, max: 100 },
+    { id: 'vibrance', label: '自然な彩度', mtab: 'color', min: -100, max: 100, track: 'linear-gradient(90deg,#7d7f86,#c76b9e,#e0a73a,#4cb45f,#4a83e0)' },
+    { id: 'saturation', label: '彩度', mtab: 'color', min: -100, max: 100, track: 'linear-gradient(90deg,#7d7f86,#e05050,#e0c23a,#46b45a,#3f7be0,#a44fd0)' },
   ],
   detail: [
-    { id: 'sharpen', label: 'シャープ', min: 0, max: 150, signed: false },
-    { id: 'noise', label: 'ノイズ軽減', min: 0, max: 100, signed: false },
-    { id: 'colorNoise', label: 'カラーノイズ軽減', min: 0, max: 100, signed: false },
+    { id: 'sharpen', label: 'シャープ', mtab: 'detail', min: 0, max: 150, signed: false },
+    { id: 'noise', label: 'ノイズ軽減', mtab: 'detail', min: 0, max: 100, signed: false },
+    { id: 'colorNoise', label: 'カラーノイズ軽減', mtab: 'detail', min: 0, max: 100, signed: false },
   ],
   effects: [
-    { id: 'vignette', label: '周辺光量', min: -100, max: 100 },
-    { id: 'vignetteMidpoint', label: '周辺光量の中心点', min: 0, max: 100, default: 50, signed: false },
-    { id: 'grain', label: '粒子', min: 0, max: 100, signed: false },
+    { id: 'vignette', label: '周辺光量', mtab: 'effects', min: -100, max: 100 },
+    { id: 'vignetteMidpoint', label: '周辺光量の中心点', mtab: 'effects', min: 0, max: 100, default: 50, signed: false },
+    { id: 'grain', label: '粒子', mtab: 'effects', min: 0, max: 100, signed: false },
   ],
 };
 const SECTION_KEYS = {
@@ -89,6 +90,7 @@ const state = {
   cropBase: null,
   developing: false, // RAW を現像中（表示は埋め込みプレビュー）
   decodeAbort: null,
+  holdBefore: false, // スマホで長押し中は補正前を表示
 };
 let nextId = 1;
 let renderer;
@@ -99,6 +101,10 @@ let userPresets = loadUserPresets();
 const sliders = {};
 const hslSliders = [];
 let angleSlider;
+let mobile = null;
+const isMobile = () => !!mobile?.isMobile();
+/** スマホでは大きな RAW を半分のサイズで現像してメモリを節約する */
+const preferHalfRaw = (img) => isMobile() && img.raw && img.width * img.height > 20e6;
 
 const app = {
   get renderer() { return renderer; },
@@ -108,6 +114,8 @@ const app = {
   selectedImages,
   toast,
   requestRender,
+  isMobile,
+  preferHalfRaw,
 };
 
 // ---------------------------------------------------------------------------
@@ -199,7 +207,7 @@ function buildPanels() {
   // HSL
   const hslHost = document.querySelector('[data-sliders="hsl"]');
   HSL_COLORS.forEach((c, i) => {
-    const def = { id: 'hsl' + i, label: c.label, min: -100, max: 100 };
+    const def = { id: 'hsl' + i, label: c.label, mtab: 'color', min: -100, max: 100 };
     const sl = createSlider(def, {
       onInput(_, v) {
         const s = settings();
@@ -434,6 +442,7 @@ function setTool(tool) {
   $('overlay').style.cursor = '';
   if (tool === 'crop') syncCropPanel();
   else { state.zoom = 'fit'; state.pan = { x: 0, y: 0 }; }
+  mobile?.onToolChange(tool);
   requestRender();
 }
 
@@ -469,6 +478,7 @@ function updateUI() {
     : '';
   $('image-info').title = $('image-info').textContent;
   $('right-panel').classList.toggle('disabled', !has);
+  document.body.classList.toggle('no-image', !has);
 
   for (const im of state.images) {
     im.el.classList.toggle('current', im === img);
@@ -539,15 +549,16 @@ function renderNow() {
     padding: (cropMode ? 40 : 14) * dpr(),
   });
   state.view = view;
+  const compare = state.holdBefore ? 'before' : state.compare;
   let split = -1;
-  if (!cropMode && state.compare === 'split') split = state.split * W;
-  if (!cropMode && state.compare === 'before') split = W + 1;
+  if (!cropMode && compare === 'split') split = state.split * W;
+  if (!cropMode && compare === 'before') split = W + 1;
   renderer.render(settings(), view, {
     key: 'view', width: W, height: H, split, bg: BG, toScreen: true, clip: state.clip, showOutsideCrop: cropMode,
   });
 
   if (cropMode) cropTool.draw(octx, view, W, H, dpr());
-  else if (state.compare !== 'off') drawCompareOverlay(octx, W, H);
+  else if (compare !== 'off') drawCompareOverlay(octx, W, H, compare);
 
   const zoomed = !cropMode && view.scale > view.fitScale * 1.001;
   vp.classList.toggle('pannable', zoomed);
@@ -558,7 +569,7 @@ function renderNow() {
   scheduleHistogram();
 }
 
-function drawCompareOverlay(ctx, W, H) {
+function drawCompareOverlay(ctx, W, H, compare = state.compare) {
   const d = dpr();
   const label = (text, x, align) => {
     ctx.font = `600 ${11 * d}px system-ui, sans-serif`;
@@ -571,7 +582,7 @@ function drawCompareOverlay(ctx, W, H) {
     ctx.fillStyle = '#eee';
     ctx.fillText(text, lx + 7 * d, 24 * d);
   };
-  if (state.compare === 'before') { label('補正前', 12 * d, 'left'); return; }
+  if (compare === 'before') { label('補正前', 12 * d, 'left'); return; }
   const x = Math.round(state.split * W);
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.fillRect(x - d / 2, 0, d, H);
@@ -664,42 +675,123 @@ function toggleZoom(x, y) {
 function bindViewport() {
   const ov = $('overlay');
   const vp = $('viewport');
-  let drag = null;
+  const pointers = new Map(); // pointerId -> {x, y}
+  let drag = null;   // { type: 'crop' | 'split' | 'pan' | 'swipe', ... }
+  let pinch = null;  // 2 本指の拡大縮小
+  let press = null;  // 長押し・タップ判定
+  let lastTap = null;
+  let lastPointerType = 'mouse';
   let pixelRaf = 0;
   const pt = (e) => {
     const r = ov.getBoundingClientRect();
     return [(e.clientX - r.left) * dpr(), (e.clientY - r.top) * dpr()];
   };
+  // 指で触るときは切り抜き枠のつかみ判定を広くする
+  const hitScale = (e) => dpr() * (e.pointerType === 'mouse' ? 1 : 2);
+  const nearSplit = (x, e) => state.compare === 'split' && Math.abs(x - state.split * ov.width) < (e.pointerType === 'mouse' ? 12 : 24) * dpr();
+
+  const endHold = () => {
+    if (press) clearTimeout(press.timer);
+    if (state.holdBefore) { state.holdBefore = false; requestRender(); }
+  };
 
   ov.addEventListener('pointerdown', (e) => {
-    if (!state.current || e.button !== 0) return;
+    if (!state.current) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    lastPointerType = e.pointerType;
     const [x, y] = pt(e);
+    pointers.set(e.pointerId, { x, y });
+    try { ov.setPointerCapture(e.pointerId); } catch { /* noop */ }
+
     if (state.tool === 'crop') {
-      cropTool.down(x, y, dpr());
-      ov.setPointerCapture(e.pointerId);
-      drag = { type: 'crop' };
+      if (pointers.size === 1) {
+        cropTool.down(x, y, hitScale(e));
+        drag = { type: 'crop', id: e.pointerId };
+      }
       return;
     }
-    if (state.compare === 'split' && Math.abs(x - state.split * ov.width) < 12 * dpr()) {
+
+    if (pointers.size === 2 && state.view) {
+      // 2 本指: 拡大縮小（指の中点を基準に）
+      endHold();
+      press = null;
+      drag = null;
+      const [a, b] = [...pointers.values()];
+      const mid = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+      pinch = {
+        d0: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+        s0: state.view.scale,
+        q: Affine.apply(state.view.canvasToQ, mid[0], mid[1]),
+      };
+      return;
+    }
+    if (pointers.size > 2) return;
+
+    if (nearSplit(x, e)) {
       drag = { type: 'split' };
-      ov.setPointerCapture(e.pointerId);
       return;
     }
     const v = state.view;
     if (v && v.scale > v.fitScale * 1.001) {
       drag = { type: 'pan', x, y, pan: { ...state.pan }, scale: v.scale };
-      ov.setPointerCapture(e.pointerId);
       vp.classList.add('panning');
+    } else if (e.pointerType !== 'mouse') {
+      drag = { type: 'swipe', x, y, t: performance.now() };
+    }
+    if (e.pointerType !== 'mouse') {
+      // 長押しで補正前を表示
+      press = { id: e.pointerId, x, y, t: performance.now(), moved: false };
+      press.timer = setTimeout(() => {
+        if (press && !press.moved && pointers.size === 1 && !state.holdBefore) {
+          state.holdBefore = true;
+          press.held = true;
+          requestRender();
+        }
+      }, 450);
     }
   });
 
   ov.addEventListener('pointermove', (e) => {
     if (!state.current) return;
     const [x, y] = pt(e);
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x, y });
+
     if (state.tool === 'crop') {
-      ov.style.cursor = cropTool.move(x, y, dpr());
+      if (!drag || (drag.type === 'crop' && drag.id === e.pointerId && pointers.size === 1)) {
+        const cursor = cropTool.move(x, y, hitScale(e));
+        if (e.pointerType === 'mouse') ov.style.cursor = cursor;
+      }
       return;
     }
+
+    if (press && e.pointerId === press.id && Math.hypot(x - press.x, y - press.y) > 10 * dpr()) {
+      press.moved = true;
+      clearTimeout(press.timer);
+    }
+
+    if (pinch && pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const mid = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+      const v = state.view;
+      const s = pinch.s0 * (d / pinch.d0);
+      if (s <= v.fitScale * 1.0001) {
+        state.zoom = 'fit';
+        state.pan = { x: 0, y: 0 };
+      } else {
+        const sc = Math.min(s, 16);
+        state.zoom = sc;
+        state.pan = {
+          x: pinch.q[0] - v.frame.cx - (mid[0] - ov.width / 2) / sc,
+          y: pinch.q[1] - v.frame.cy - (mid[1] - ov.height / 2) / sc,
+        };
+        clampPan(sc);
+      }
+      requestRender();
+      return;
+    }
+
+    if (state.holdBefore) return;
     if (drag?.type === 'split') {
       state.split = clamp(x / ov.width, 0.02, 0.98);
       requestRender();
@@ -711,7 +803,8 @@ function bindViewport() {
       requestRender();
       return;
     }
-    ov.style.cursor = state.compare === 'split' && Math.abs(x - state.split * ov.width) < 12 * dpr() ? 'ew-resize' : '';
+    if (e.pointerType !== 'mouse') return;
+    ov.style.cursor = nearSplit(x, e) ? 'ew-resize' : '';
     if (!pixelRaf) {
       pixelRaf = requestAnimationFrame(() => {
         pixelRaf = 0;
@@ -720,19 +813,62 @@ function bindViewport() {
     }
   });
 
-  const end = (e) => {
-    if (!drag) return;
+  const end = (e, cancelled = false) => {
+    const [x, y] = pt(e);
+    pointers.delete(e.pointerId);
     try { ov.releasePointerCapture(e.pointerId); } catch { /* noop */ }
-    if (drag.type === 'crop') cropTool.up();
+
+    if (state.tool === 'crop') {
+      if (drag?.type === 'crop' && drag.id === e.pointerId) {
+        cropTool.up();
+        drag = null;
+      }
+      return;
+    }
+    if (pinch) {
+      if (pointers.size < 2) pinch = null;
+      drag = null;
+      press = null;
+      return;
+    }
+
+    const myPress = press && press.id === e.pointerId ? press : null;
+    if (myPress) clearTimeout(myPress.timer);
+    if (myPress?.held) {
+      endHold();
+      press = null;
+      drag = null;
+      return;
+    }
+
+    if (!cancelled && drag?.type === 'swipe') {
+      // 横にすばやくスワイプで前後の写真へ
+      const dx = x - drag.x, dy = y - drag.y;
+      if (Math.abs(dx) > 70 * dpr() && Math.abs(dx) > 2 * Math.abs(dy) && performance.now() - drag.t < 600) {
+        navigate(dx < 0 ? 1 : -1);
+      }
+    }
+    if (!cancelled && myPress && !myPress.moved && performance.now() - myPress.t < 300) {
+      // ダブルタップで全体表示 ⇔ 100%
+      const now = performance.now();
+      if (lastTap && now - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 40 * dpr()) {
+        toggleZoom(x, y);
+        lastTap = null;
+      } else {
+        lastTap = { t: now, x, y };
+      }
+    }
+    press = null;
     drag = null;
     vp.classList.remove('panning');
   };
-  ov.addEventListener('pointerup', end);
-  ov.addEventListener('pointercancel', end);
-  ov.addEventListener('pointerleave', () => { if (!drag) updateHistInfo(); });
+  ov.addEventListener('pointerup', (e) => end(e));
+  ov.addEventListener('pointercancel', (e) => { end(e, true); endHold(); });
+  ov.addEventListener('pointerleave', (e) => { if (!drag && e.pointerType === 'mouse') updateHistInfo(); });
+  ov.addEventListener('contextmenu', (e) => { if (lastPointerType !== 'mouse') e.preventDefault(); });
 
   ov.addEventListener('dblclick', (e) => {
-    if (!state.current || state.tool === 'crop') return;
+    if (!state.current || state.tool === 'crop' || lastPointerType !== 'mouse') return;
     const [x, y] = pt(e);
     toggleZoom(x, y);
   });
@@ -895,7 +1031,9 @@ async function openRaw(img, token) {
   setBusy('RAW を現像中…（数秒かかります）');
   try {
     const t0 = performance.now();
-    const { bitmap } = await decodeFull(img.file, renderer.maxSize, { signal: controller.signal });
+    const half = preferHalfRaw(img);
+    if (half) toast('スマホでは負荷を抑えるため、RAW を半分のサイズで現像します');
+    const { bitmap } = await decodeFull(img.file, renderer.maxSize, { signal: controller.signal, half });
     if (token !== state.loadToken) { bitmap.close(); return; }
     setCurrentSource(bitmap);
     img.width = bitmap.width;
@@ -1228,6 +1366,7 @@ function init() {
   bindDrop();
   renderPresets();
   exportDialog = new ExportDialog(app);
+  mobile = initMobile({ getTool: () => state.tool, setTool, requestRender });
   $('file-input').accept = ['image/*', ...RAW_EXTENSIONS.map((e) => '.' + e)].join(',');
   syncControls();
   updateUI();
