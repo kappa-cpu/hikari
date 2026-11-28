@@ -19,6 +19,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
 body {
+  touch-action: manipulation;
   font: 13px/1.45 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
@@ -240,14 +241,5 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid 
   .panel.left { display: none; }
   #image-info, #zoom-label { display: none; }
 }
-@media (max-width: 760px) {
-  :root { --film: 92px; }
-  #app {
-    grid-template-columns: 1fr;
-    grid-template-rows: var(--top) 48vh 1fr var(--film);
-    grid-template-areas: "top" "view" "right" "film";
-  }
-  .panel.right { border-left: 0; border-top: 1px solid var(--line); }
-  .topbar { overflow-x: auto; }
-  .brand span, #btn-clip, #btn-help { display: none; }
-}
+
+.mobile-only, .mtabs, .label-short { display: none; }
